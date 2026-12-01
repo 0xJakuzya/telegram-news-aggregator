@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlsplit
 from dotenv import load_dotenv
 from qdrant_client import QdrantClient, models
 from qdrant_client.http.exceptions import UnexpectedResponse
@@ -7,7 +8,9 @@ load_dotenv()
 
 class Qdrant:
     def __init__(self, client=None, collection_name=None):
-        self.client = client if client is not None else QdrantClient(url=os.getenv("QDRANT_URL") or "http://localhost:6333")
+        url = os.getenv("QDRANT_URL") or "http://localhost:6333"
+        local = urlsplit(url).hostname in ("localhost", "127.0.0.1", "::1", "qdrant")
+        self.client = client if client is not None else QdrantClient(url=url, trust_env=not local)
         self.collection_name = collection_name or os.getenv("QDRANT_COLLECTION_NAME") or "news_messages"
 
     def create_collection(self, vector_size, model_version):

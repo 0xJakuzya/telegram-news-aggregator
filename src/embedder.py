@@ -4,7 +4,10 @@ from uuid import NAMESPACE_URL, uuid5
 from qdrant_client import models
 from .utils import config
 
+from huggingface_hub import snapshot_download
+from huggingface_hub.errors import LocalEntryNotFoundError
 from sentence_transformers import SentenceTransformer
+
 
 def point_id(channel_id, message_id):
     return str(uuid5(NAMESPACE_URL, f"telegram:{channel_id}:{message_id}"))
@@ -33,7 +36,16 @@ class Embedder:
         self.mongo = mongo
         self.qdrant = qdrant
         cfg = config.get("pipeline")
-        self.model = SentenceTransformer(cfg["embedding_model"], revision=cfg["embedding_revision"])
+        files = {
+            "repo_id": cfg["embedding_model"], 
+            "revision": cfg["embedding_revision"], 
+            "allow_patterns": ["*.json", "*.safetensors", "*.txt"]
+        }
+        try:
+            path = snapshot_download(**files, local_files_only=True)
+        except LocalEntryNotFoundError:
+            path = snapshot_download(**files)
+        self.model = SentenceTransformer(path, local_files_only=True)
         self.version = model_version()
 
     def process_messages(self, batch_size=32):

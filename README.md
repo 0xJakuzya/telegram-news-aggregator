@@ -1,13 +1,13 @@
 # Telegram news aggregator
 
-Collection and semantic search for Telegram news channels. The pipeline saves posts in MongoDB and local JSON files and indexes cleaned text in Qdrant.
+Collection and semantic search for Russian-language Telegram news. The pipeline saves posts in MongoDB and indexes cleaned text in Qdrant.
 
 ## features
 
 - telegram channel scraping with Telethon
 - text cleaning and normalization
 - batch embedding with Sentence Transformers and similarity search in Qdrant
-- raw and processed data in MongoDB and local json
+- raw and processed data in MongoDB
 - docker Compose support
 - json configuration (channels, pipeline, preprocessing rules)
 
@@ -37,7 +37,6 @@ SESSION_DIR=sessions
 # MongoDB
 MONGO_ADDRESS=mongodb://localhost:27017
 MONGO_DATABASE_NAME=telegram_sentiment
-MONGO_COLLECTION_NAME=messages
 
 # Qdrant
 QDRANT_URL=http://localhost:6333
@@ -65,16 +64,13 @@ sentiment-analysis-tg-news
 │   ├── inference.py       # scrape, clean, and save
 │   ├── telegram_scraper.py # Telegram client
 │   ├── preprocessing.py   # text cleaning
-│   ├── mongodb.py         # MongoDB and JSON storage
+│   ├── mongodb.py         # MongoDB storage
 │   ├── embedder.py        # batch embedding and indexing
 │   ├── qdrantdb.py        # vector collection and queries
 │   ├── semantic_search.py # post lookup and similarity results
 │   └── utils.py           # configuration loading
 ├── notebooks/
 │   └── train.ipynb        # legacy sentiment experiment
-├── data/
-│   ├── raw/               # raw data (JSON)
-│   └── processed/         # processed data (JSON)
 ├── sessions/              # saved Telethon sessions
 ├── main.py                # entry point
 ├── requirements.txt

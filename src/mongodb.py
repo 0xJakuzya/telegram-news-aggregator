@@ -1,4 +1,3 @@
-import json
 import os
 from datetime import datetime
 from pymongo import MongoClient
@@ -10,34 +9,23 @@ class MongoDBClient:
     def __init__(self):
         self.uri = os.getenv("MONGO_ADDRESS")
         self.db_name = os.getenv("MONGO_DATABASE_NAME")
-        self.collection_name = os.getenv("MONGO_COLLECTION_NAME")
-        os.makedirs("data/raw", exist_ok=True)
-        os.makedirs("data/processed", exist_ok=True)
         self.client = MongoClient(self.uri)
-        self.collection = self.client[self.db_name][self.collection_name]
+        db = self.client[self.db_name]
+        self.raw = db["raw_messages"]
+        self.processed = db["processed_messages"]
         self.create_indexes()
 
     def create_indexes(self):
-        self.collection.create_index(
-            [("id", 1), ("channel_id", 1)], 
-            unique=True, 
-            name="message_channel_unique"
-        )
-
-    def save_local(self, messages, suffix):
-        now = datetime.utcnow()
-        timestamp = now.strftime("%Y-%m-%d_%H-%M-%S")
-        filename = f"data/{suffix}/{suffix}_{timestamp}.json"
-        with open(filename, "w", encoding="utf-8") as f:
-            json.dump(messages, f, ensure_ascii=False, indent=2, default=str)
+        for collection in (self.raw, self.processed):
+            collection.create_index([("id", 1), ("channel_id", 1)], unique=True, name="message_channel_unique")
 
     def save_raw_messages(self, messages):
-        self.save_local(messages, "raw")
         now = datetime.utcnow()
         count = 0
         for msg in messages:
-            result = self.collection.update_one(
-                {"id": msg["id"], "channel_id": msg["channel_id"]},
+            key = {"id": msg["id"], "channel_id": msg["channel_id"]}
+            result = self.raw.update_one(
+                key,
                 {
                     "$setOnInsert": {
                         "id": msg["id"],
@@ -50,45 +38,36 @@ class MongoDBClient:
                         "date": msg.get("date"),
                         "channel_username": msg.get("channel_username"),
                         "is_processed": msg.get("is_processed", False),
-                        "sentiment": msg.get("sentiment"),
-                        "confidence": msg.get("confidence"),
                         "updated_at": now
                     }
                 },
                 upsert=True
             )
             count += 1 if result.upserted_id else 0
+            self.processed.update_one({**key, "message": {"$ne": msg.get("message")}}, {"$set": {"is_processed": False}})
         return count
 
     def save_processed_messages(self, messages):
-        self.save_local(messages, "processed")
         now = datetime.utcnow()
         for msg in messages:
             key = {"id": msg["id"], "channel_id": msg["channel_id"]}
-            fields = {
-                "cleaned_text": msg.get("cleaned_text"),
-                "sentiment": msg.get("sentiment"),
-                "confidence": msg.get("confidence"),
-                "is_processed": True,
-                "processed_at": now
-            }
-            query = {**key, "message": msg["message"]} if "message" in msg else key
-            result = self.collection.update_one(query, {"$set": fields})
-            if not result.matched_count:
-                self.collection.update_one(key, {"$setOnInsert": fields}, upsert=True)
+            if self.raw.find_one({**key, "message": msg["message"]}, {"_id": 1}):
+                fields = {name: msg.get(name) for name in ("message", "date", "views", "channel_username", "cleaned_text")}
+                fields.update(is_processed=True, processed_at=now)
+                self.processed.update_one(key, {"$set": fields}, upsert=True)
 
     def get_messages(self):
-        return list(self.collection.find({}))
+        return list(self.processed.find({}))
 
     def get_messages_by_keys(self, keys):
         if not keys:
             return {}
         query = {"$or": [{"channel_id": channel_id, "id": message_id} for channel_id, message_id in keys]}
-        return {(msg["channel_id"], msg["id"]): msg for msg in self.collection.find(query)}
+        return {(msg["channel_id"], msg["id"]): msg for msg in self.processed.find(query)}
 
     def iter_index_messages(self):
         ids = {"$type": ["int", "long"]}
-        return self.collection.find({"id": ids, "channel_id": ids})
+        return self.processed.find({"id": ids, "channel_id": ids})
 
     def close(self):
         self.client.close()

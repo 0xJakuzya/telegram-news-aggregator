@@ -10,4 +10,5 @@ sessions/
 __pycache__
 data/
 /models
-.env
+codex/
+/.env

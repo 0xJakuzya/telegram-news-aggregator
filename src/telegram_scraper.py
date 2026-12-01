@@ -57,8 +57,6 @@ class TelegramScraper:
                     "views": message.views,
                     "channel_id": channel.id,
                     "channel_username": channel.username,
-                    "is_processed": False,
-                    "sentiment": None,
-                    "confidence": None
+                    "is_processed": False
                 })
         return messages
