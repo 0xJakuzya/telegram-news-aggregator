@@ -1,6 +1,6 @@
 import os
 from datetime import datetime
-from pymongo import MongoClient
+from pymongo import MongoClient, ReplaceOne
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -13,6 +13,7 @@ class MongoDBClient:
         db = self.client[self.db_name]
         self.raw = db["raw_messages"]
         self.processed = db["processed_messages"]
+        self.clusters = db["news_clusters"]
         self.create_indexes()
 
     def create_indexes(self):
@@ -68,6 +69,19 @@ class MongoDBClient:
     def iter_index_messages(self):
         ids = {"$type": ["int", "long"]}
         return self.processed.find({"id": ids, "channel_id": ids})
+
+    def get_event_messages(self, start, end):
+        query = {"date": {"$gte": start, "$lt": end}, "is_processed": {"$ne": False}}
+        return self.processed.find(query).sort([("date", 1), ("channel_id", 1), ("id", 1)])
+
+    def save_events(self, start, end, events):
+        scope = {"window_start": start, "window_end": end}
+        old_ids = {row["_id"] for row in self.clusters.find(scope, {"_id": 1})}
+        ids = {event["_id"] for event in events}
+        if events:
+            self.clusters.bulk_write([ReplaceOne({"_id": event["_id"]}, event, upsert=True) for event in events])
+        if stale := old_ids - ids:
+            self.clusters.delete_many({**scope, "_id": {"$in": list(stale)}})
 
     def close(self):
         self.client.close()

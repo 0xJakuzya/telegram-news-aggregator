@@ -1,6 +1,11 @@
 from datetime import datetime, timedelta
 from .embedder import embedding_payload, model_version, point_id
 
+def message_link(msg):
+    username = msg.get("channel_username")
+    post = msg["id"]
+    return f"https://t.me/{username}/{post}" if username else f"https://t.me/c/{msg['channel_id']}/{post}"
+
 class SemanticSearch:
     def __init__(self, mongo, qdrant):
         self.mongo = mongo
@@ -39,8 +44,7 @@ class SemanticSearch:
                 if not current or str(hit.id) != point_id(*candidate) or embedding_payload(current, self.version) != hit.payload:
                     continue
                 channel, post = candidate
-                username = current.get("channel_username")
-                link = f"https://t.me/{username}/{post}" if username else f"https://t.me/c/{channel}/{post}"
+                link = message_link(current)
                 results[candidate] = {"channel_id": channel, "message_id": post, "score": hit.score, "date": hit.payload["date"], "link": link, "text": current["cleaned_text"]}
             
             if len(hits) < remaining:
