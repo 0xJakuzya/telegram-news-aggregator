@@ -46,7 +46,7 @@ class EventClusterer:
                     {"channel_id": channel, "id": post, "link": message_link(messages[channel, post])}
                     for channel, post in members
                 ],
-                "representative_text": msg["message"],
+                "representative_text": msg["cleaned_text"],
                 "first_seen": msg["date"],
                 "last_seen": messages[members[-1]]["date"],
             })

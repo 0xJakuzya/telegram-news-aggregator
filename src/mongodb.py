@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from hashlib import sha256
 from pymongo import MongoClient, ReplaceOne
 from dotenv import load_dotenv
 
@@ -15,6 +16,7 @@ class MongoDBClient:
         self.processed = db["processed_messages"]
         self.clusters = db["news_clusters"]
         self.selections = db["digest_selections"]
+        self.drafts = db["digest_drafts"]
         self.create_indexes()
 
     def create_indexes(self):
@@ -26,6 +28,7 @@ class MongoDBClient:
         count = 0
         for msg in messages:
             key = {"id": msg["id"], "channel_id": msg["channel_id"]}
+            text = msg["message"]
             result = self.raw.update_one(
                 key,
                 {
@@ -35,7 +38,7 @@ class MongoDBClient:
                         "created_at": now,
                     },
                     "$set": {
-                        "message": msg.get("message"),
+                        "message": text,
                         "views": msg.get("views"),
                         "date": msg.get("date"),
                         "channel_username": msg.get("channel_username"),
@@ -46,7 +49,8 @@ class MongoDBClient:
                 upsert=True
             )
             count += 1 if result.upserted_id else 0
-            self.processed.update_one({**key, "message": {"$ne": msg.get("message")}}, {"$set": {"is_processed": False}})
+            digest = sha256(text.encode("utf-8")).hexdigest()
+            self.processed.update_one({**key, "source_hash": {"$ne": digest}}, {"$set": {"is_processed": False}})
         return count
 
     def save_processed_messages(self, messages):
@@ -54,18 +58,20 @@ class MongoDBClient:
         for msg in messages:
             key = {"id": msg["id"], "channel_id": msg["channel_id"]}
             if self.raw.find_one({**key, "message": msg["message"]}, {"_id": 1}):
-                fields = {name: msg.get(name) for name in ("message", "date", "views", "channel_username", "cleaned_text")}
-                fields.update(is_processed=True, processed_at=now)
-                self.processed.update_one(key, {"$set": fields}, upsert=True)
+                fields = {name: msg.get(name) for name in ("date", "views", "channel_username", "cleaned_text")}
+                digest = sha256(msg["message"].encode("utf-8")).hexdigest()
+                fields.update(source_hash=digest, is_processed=True, processed_at=now)
+                self.processed.update_one(key, {"$set": fields, "$unset": {"message": ""}}, upsert=True)
 
     def get_messages(self):
         return list(self.processed.find({}))
 
-    def get_messages_by_keys(self, keys):
+    def get_messages_by_keys(self, keys, *, raw=False):
         if not keys:
             return {}
         query = {"$or": [{"channel_id": channel_id, "id": message_id} for channel_id, message_id in keys]}
-        return {(msg["channel_id"], msg["id"]): msg for msg in self.processed.find(query)}
+        collection = self.raw if raw else self.processed
+        return {(msg["channel_id"], msg["id"]): msg for msg in collection.find(query)}
 
     def iter_index_messages(self):
         ids = {"$type": ["int", "long"]}
@@ -86,6 +92,9 @@ class MongoDBClient:
 
     def save_selection(self, start, end, events):
         self.selections.replace_one({"_id": start}, {"_id": start, "window_start": start, "window_end": end, "events": events}, upsert=True)
+
+    def save_draft(self, start, end, events):
+        self.drafts.replace_one({"_id": start}, {"_id": start, "window_start": start, "window_end": end, "events": events}, upsert=True)
 
     def close(self):
         self.client.close()

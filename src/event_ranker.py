@@ -1,6 +1,5 @@
-import json
 from operator import itemgetter
-from urllib.request import ProxyHandler, Request, build_opener
+from .llama import LlamaClient
 from .utils import root
 
 score_schema = {
@@ -13,16 +12,9 @@ score_schema = {
     "additionalProperties": False,
 }
 
-def unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("Repeated field in scores from llama.cpp")
-    return fields
-
 class EventRanker:
     def __init__(self, url):
-        self.url = url.rstrip("/") + "/v1/chat/completions"
-        self.client = build_opener(ProxyHandler({}))
+        self.llama = LlamaClient(url)
         self.prompt = (root / "config" / "prompt.txt").read_text(encoding="utf-8").strip()
 
     def rank(self, events):
@@ -62,29 +54,7 @@ class EventRanker:
             "additionalProperties": False,
         }
 
-        body = {
-            "model": "qwen3-1.7b",
-            "messages": [
-                {"role": "system", "content": self.prompt},
-                {"role": "user", "content": json.dumps(cards, ensure_ascii=False)},
-            ],
-            "response_format": {"type": "json_object", "schema": schema},
-            "chat_template_kwargs": {"enable_thinking": False},
-            "temperature": 0,
-            "max_tokens": 640,
-            "stream": False,
-        }
-
-        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        req = Request(self.url, data=data, headers={"Content-Type": "application/json"})
-
-        with self.client.open(req, timeout=180) as res:
-            choice = json.load(res)["choices"][0]
-
-        if choice["finish_reason"] != "stop":
-            raise ValueError("Incomplete event scores from llama.cpp")
-
-        scores = json.loads(choice["message"]["content"], object_pairs_hook=unique_fields)["scores"]
+        scores = self.llama.complete(self.prompt, cards, schema, 640)["scores"]
 
         if not isinstance(scores, dict) or scores.keys() != set(ids):
             raise ValueError("Missing or unexpected event IDs from llama.cpp")
