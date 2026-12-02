@@ -1,15 +1,15 @@
 # Telegram news aggregator
 
-Collection and semantic search for Russian-language Telegram news. The pipeline saves posts in MongoDB and indexes cleaned text in Qdrant.
+An ML pipeline for Russian-language Telegram news that groups related posts into events and uses a local LLM to draft daily digests for manual review.
 
-## features
+## Technologies
 
-- telegram channel scraping with Telethon
-- text cleaning and normalization
-- batch embedding with Sentence Transformers and similarity search in Qdrant
-- raw and processed data in MongoDB
-- docker Compose support
-- json configuration (channels, pipeline, preprocessing rules)
+- Python and Telethon for Telegram data collection and text preprocessing.
+- Sentence Transformers and ru-en-RoSBERTa for batch text embeddings.
+- Qdrant for cosine similarity search over post embeddings. The pipeline uses these results to cluster related posts into events.
+- llama.cpp and Qwen3 1.7B for local LLM inference, event ranking, and source-based summarization.
+- MongoDB for original posts in raw_messages, cleaned text in processed_messages, and draft digests in digest_drafts.
+- Docker Compose for local database services.
 
 ## installation
 
@@ -41,6 +41,9 @@ MONGO_DATABASE_NAME=telegram_sentiment
 # Qdrant
 QDRANT_URL=http://localhost:6333
 QDRANT_COLLECTION_NAME=news_messages
+
+# Optional local LLM for ranking and summarization
+# LLAMA_CPP_URL=http://127.0.0.1:8080
 ```
 
 ## running
@@ -58,8 +61,10 @@ python main.py
 sentiment-analysis-tg-news
 ├── config/
 │   ├── channels.json      # channels to scrape
-│   ├── pipeline.json      # message limit
-│   └── preprocessing.json # text preprocessing rules
+│   ├── pipeline.json      # message limit and embedding model
+│   ├── preprocessing.json # text preprocessing rules
+│   ├── prompt.txt         # event ranking prompt
+│   └── summary_prompt.txt # summarization prompt
 ├── src/
 │   ├── telegram_scraper.py # Telegram client
 │   ├── preprocessing.py   # collection and text cleaning
@@ -67,9 +72,11 @@ sentiment-analysis-tg-news
 │   ├── embedder.py        # batch embedding and indexing
 │   ├── qdrantdb.py        # vector collection and queries
 │   ├── semantic_search.py # post lookup and similarity results
+│   ├── event_clusterer.py # groups related posts
+│   ├── event_ranker.py    # selects events for the digest
+│   ├── summarizer.py      # drafts summaries from source posts
+│   ├── llama.py           # llama.cpp client
 │   └── utils.py           # configuration loading
-├── notebooks/
-│   └── train.ipynb        # legacy sentiment experiment
 ├── sessions/              # saved Telethon sessions
 ├── main.py                # entry point
 ├── requirements.txt
