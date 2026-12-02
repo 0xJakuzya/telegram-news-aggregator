@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+root = Path(__file__).resolve().parent.parent
 
 class AppConfig:
     instance = None
@@ -14,7 +14,7 @@ class AppConfig:
 
     @classmethod
     def load_all_configs(cls, config_dir="config"):
-        config_path = PROJECT_ROOT / config_dir
+        config_path = root / config_dir
         for config_file in config_path.glob("*.json"):
             with open(config_file, "r", encoding="utf-8") as f:
                 cls.configs[config_file.stem] = json.load(f)

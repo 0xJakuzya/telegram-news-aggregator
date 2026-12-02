@@ -14,6 +14,7 @@ class MongoDBClient:
         self.raw = db["raw_messages"]
         self.processed = db["processed_messages"]
         self.clusters = db["news_clusters"]
+        self.selections = db["digest_selections"]
         self.create_indexes()
 
     def create_indexes(self):
@@ -82,6 +83,9 @@ class MongoDBClient:
             self.clusters.bulk_write([ReplaceOne({"_id": event["_id"]}, event, upsert=True) for event in events])
         if stale := old_ids - ids:
             self.clusters.delete_many({**scope, "_id": {"$in": list(stale)}})
+
+    def save_selection(self, start, end, events):
+        self.selections.replace_one({"_id": start}, {"_id": start, "window_start": start, "window_end": end, "events": events}, upsert=True)
 
     def close(self):
         self.client.close()

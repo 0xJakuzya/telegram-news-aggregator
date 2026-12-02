@@ -61,9 +61,8 @@ sentiment-analysis-tg-news
 │   ├── pipeline.json      # message limit
 │   └── preprocessing.json # text preprocessing rules
 ├── src/
-│   ├── inference.py       # scrape, clean, and save
 │   ├── telegram_scraper.py # Telegram client
-│   ├── preprocessing.py   # text cleaning
+│   ├── preprocessing.py   # collection and text cleaning
 │   ├── mongodb.py         # MongoDB storage
 │   ├── embedder.py        # batch embedding and indexing
 │   ├── qdrantdb.py        # vector collection and queries

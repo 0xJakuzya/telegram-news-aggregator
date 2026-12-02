@@ -11,6 +11,7 @@ class EventClusterer:
     def build(self, start, end):
         if start.utcoffset() is None or end.utcoffset() is None or start >= end:
             raise ValueError("Expected an increasing interval with timezone-aware bounds")
+
         start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
         messages = {}
         for msg in self.mongo.get_event_messages(start, end):
@@ -36,7 +37,7 @@ class EventClusterer:
                 if all(member in neighbors[candidate] for member in members):
                     members.append(candidate)
                     assigned.add(candidate)
-                    
+
             events.append({
                 "_id": f"{start.isoformat()}/{end.isoformat()}/{point_id(*seed)}",
                 "window_start": start,
@@ -49,5 +50,6 @@ class EventClusterer:
                 "first_seen": msg["date"],
                 "last_seen": messages[members[-1]]["date"],
             })
+            
         self.mongo.save_events(start, end, events)
         return events
